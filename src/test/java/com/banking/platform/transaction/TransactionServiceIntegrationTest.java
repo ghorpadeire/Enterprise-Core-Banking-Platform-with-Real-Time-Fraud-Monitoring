@@ -68,11 +68,16 @@ class TransactionServiceIntegrationTest {
     @Autowired
     LedgerEntryRepository ledgerEntryRepository;
 
+    @Autowired
+    TransferRepository transferRepository;
+
     Account account;
+    Account destinationAccount;
 
     @BeforeEach
     void setUp() {
         ledgerEntryRepository.deleteAll();
+        transferRepository.deleteAll();
         transactionRepository.deleteAll();
         accountRepository.deleteAll();
         customerRepository.deleteAll();
@@ -81,6 +86,7 @@ class TransactionServiceIntegrationTest {
         User user = userRepository.save(new User("money-test", "hash", Role.CUSTOMER, UserStatus.ACTIVE));
         Customer customer = customerRepository.save(new Customer(user, "Money Test", "money@example.com", "+353100000", KycStatus.VERIFIED));
         account = accountRepository.save(new Account(customer, "IE000001", AccountType.CURRENT, new BigDecimal("5000.00")));
+        destinationAccount = accountRepository.save(new Account(customer, "IE000002", AccountType.CURRENT, new BigDecimal("5000.00")));
     }
 
     @Test
@@ -140,5 +146,50 @@ class TransactionServiceIntegrationTest {
         assertThat(successCount.get()).isEqualTo(6);
         assertThat(updated.getAvailableBalance()).isEqualByComparingTo("10.00");
         assertThat(ledgerEntryRepository.findAll()).hasSize(7);
+    }
+
+    @Test
+    void transferDebitsAndCreditsAccountsAtomically() {
+        transactionService.deposit(new MoneyMovementCommand(account.getId(), new BigDecimal("250.00"), "seed-transfer"));
+
+        TransferResult result = transactionService.transfer(new TransferCommand(
+                account.getId(),
+                destinationAccount.getId(),
+                new BigDecimal("75.00"),
+                "transfer-ref",
+                "idem-1"
+        ));
+
+        Account source = accountRepository.findById(account.getId()).orElseThrow();
+        Account destination = accountRepository.findById(destinationAccount.getId()).orElseThrow();
+
+        assertThat(result.status()).isEqualTo(TransferStatus.POSTED);
+        assertThat(source.getAvailableBalance()).isEqualByComparingTo("175.00");
+        assertThat(destination.getAvailableBalance()).isEqualByComparingTo("75.00");
+        assertThat(ledgerEntryRepository.findAll()).hasSize(3);
+    }
+
+    @Test
+    void duplicateIdempotencyKeyReturnsOriginalTransferWithoutDoubleMovingMoney() {
+        transactionService.deposit(new MoneyMovementCommand(account.getId(), new BigDecimal("250.00"), "seed-idem"));
+
+        TransferCommand command = new TransferCommand(
+                account.getId(),
+                destinationAccount.getId(),
+                new BigDecimal("75.00"),
+                "transfer-ref",
+                "idem-duplicate"
+        );
+
+        TransferResult first = transactionService.transfer(command);
+        TransferResult duplicate = transactionService.transfer(command);
+
+        Account source = accountRepository.findById(account.getId()).orElseThrow();
+        Account destination = accountRepository.findById(destinationAccount.getId()).orElseThrow();
+
+        assertThat(duplicate.transferId()).isEqualTo(first.transferId());
+        assertThat(source.getAvailableBalance()).isEqualByComparingTo("175.00");
+        assertThat(destination.getAvailableBalance()).isEqualByComparingTo("75.00");
+        assertThat(ledgerEntryRepository.findAll()).hasSize(3);
     }
 }

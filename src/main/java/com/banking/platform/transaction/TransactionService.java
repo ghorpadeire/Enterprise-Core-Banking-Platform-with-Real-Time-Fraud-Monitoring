@@ -16,15 +16,18 @@ public class TransactionService {
     private final AccountRepository accountRepository;
     private final TransactionRepository transactionRepository;
     private final LedgerEntryRepository ledgerEntryRepository;
+    private final TransferRepository transferRepository;
     private final TransactionEventPublisher transactionEventPublisher;
 
     public TransactionService(AccountRepository accountRepository,
                               TransactionRepository transactionRepository,
                               LedgerEntryRepository ledgerEntryRepository,
+                              TransferRepository transferRepository,
                               TransactionEventPublisher transactionEventPublisher) {
         this.accountRepository = accountRepository;
         this.transactionRepository = transactionRepository;
         this.ledgerEntryRepository = ledgerEntryRepository;
+        this.transferRepository = transferRepository;
         this.transactionEventPublisher = transactionEventPublisher;
     }
 
@@ -40,6 +43,56 @@ public class TransactionService {
         ledgerEntryRepository.save(new LedgerEntry(account, transaction, LedgerEntryType.CREDIT, amount, account.getLedgerBalance()));
         transactionEventPublisher.transactionCreated(transaction);
         return toResult(transaction);
+    }
+
+    @Transactional
+    public TransferResult transfer(TransferCommand command) {
+        if (command.idempotencyKey() == null || command.idempotencyKey().isBlank()) {
+            throw new IllegalArgumentException("Idempotency key is required");
+        }
+        return transferRepository.findByIdempotencyKey(command.idempotencyKey())
+                .map(this::toTransferResult)
+                .orElseGet(() -> createTransfer(command));
+    }
+
+    private TransferResult createTransfer(TransferCommand command) {
+        BigDecimal amount = normalizeAmount(command.amount());
+        if (command.fromAccountId().equals(command.toAccountId())) {
+            throw new IllegalArgumentException("Transfer accounts must be different");
+        }
+
+        Account firstLocked = lockedAccount(Math.min(command.fromAccountId(), command.toAccountId()));
+        Account secondLocked = lockedAccount(Math.max(command.fromAccountId(), command.toAccountId()));
+        Account fromAccount = firstLocked.getId().equals(command.fromAccountId()) ? firstLocked : secondLocked;
+        Account toAccount = firstLocked.getId().equals(command.toAccountId()) ? firstLocked : secondLocked;
+
+        ensureCanMoveMoney(fromAccount);
+        ensureCanMoveMoney(toAccount);
+        if (fromAccount.getAvailableBalance().compareTo(amount) < 0) {
+            throw new InsufficientFundsException(fromAccount.getId());
+        }
+
+        fromAccount.debit(amount);
+        toAccount.credit(amount);
+
+        BankingTransaction withdrawal = transactionRepository.save(
+                new BankingTransaction(fromAccount, TransactionType.TRANSFER, amount, TransactionStatus.POSTED, command.referenceId()));
+        BankingTransaction deposit = transactionRepository.save(
+                new BankingTransaction(toAccount, TransactionType.TRANSFER, amount, TransactionStatus.POSTED, command.referenceId()));
+        ledgerEntryRepository.save(new LedgerEntry(fromAccount, withdrawal, LedgerEntryType.DEBIT, amount, fromAccount.getLedgerBalance()));
+        ledgerEntryRepository.save(new LedgerEntry(toAccount, deposit, LedgerEntryType.CREDIT, amount, toAccount.getLedgerBalance()));
+        Transfer transfer = transferRepository.save(new Transfer(
+                fromAccount,
+                toAccount,
+                withdrawal,
+                deposit,
+                amount,
+                TransferStatus.POSTED,
+                command.idempotencyKey()
+        ));
+        transactionEventPublisher.transactionCreated(withdrawal);
+        transactionEventPublisher.transactionCreated(deposit);
+        return toTransferResult(transfer);
     }
 
     @Transactional
@@ -87,4 +140,18 @@ public class TransactionService {
                 transaction.getReferenceId()
         );
     }
+
+    private TransferResult toTransferResult(Transfer transfer) {
+        return new TransferResult(
+                transfer.getId(),
+                transfer.getFromAccount().getId(),
+                transfer.getToAccount().getId(),
+                transfer.getWithdrawalTransaction().getId(),
+                transfer.getDepositTransaction().getId(),
+                transfer.getAmount(),
+                transfer.getStatus(),
+                transfer.getIdempotencyKey()
+        );
+    }
+
 }
