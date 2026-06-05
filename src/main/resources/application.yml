@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: core-banking-platform
+  datasource:
+    url: jdbc:postgresql://localhost:5432/banking
+    username: banking
+    password: banking
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+banking:
+  jwt:
+    issuer: core-banking-platform
+    secret: "dev-only-change-this-secret-that-is-at-least-256-bits-long"
+    access-token-minutes: 15
+    refresh-token-days: 7
+  fraud:
+    large-transaction-threshold: 10000.00
+  kafka:
+    topics:
+      transactions-created: banking.transactions.created
+      fraud-alerts-created: banking.fraud.alerts.created
