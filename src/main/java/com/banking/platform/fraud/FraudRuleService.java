@@ -35,6 +35,7 @@ public class FraudRuleService {
         this.ledgerEntryRepository = ledgerEntryRepository;
         this.eventPublisher = eventPublisher;
         this.auditService = auditService;
+        // TODO move fraud thresholds and velocity windows into audited analyst-managed configuration.
         this.largeTransactionThreshold = largeTransactionThreshold;
     }
 

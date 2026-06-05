@@ -28,6 +28,7 @@ public class JwtService {
                       @Value("${banking.jwt.access-token-minutes}") long accessTokenMinutes,
                       @Value("${banking.jwt.refresh-token-days}") long refreshTokenDays) {
         this.issuer = issuer;
+        // TODO load JWT signing material from a production secret manager instead of plain configuration.
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.accessTokenMinutes = accessTokenMinutes;
         this.refreshTokenDays = refreshTokenDays;
