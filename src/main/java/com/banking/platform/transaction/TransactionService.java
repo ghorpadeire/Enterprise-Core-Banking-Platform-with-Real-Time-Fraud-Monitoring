@@ -4,6 +4,9 @@ import com.banking.platform.account.Account;
 import com.banking.platform.account.AccountRepository;
 import com.banking.platform.account.AccountStatus;
 import com.banking.platform.common.NotFoundException;
+import com.banking.platform.transaction.dto.TransactionResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,6 +56,15 @@ public class TransactionService {
         return transferRepository.findByIdempotencyKey(command.idempotencyKey())
                 .map(this::toTransferResult)
                 .orElseGet(() -> createTransfer(command));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<TransactionResponse> history(Long accountId, Pageable pageable) {
+        if (!accountRepository.existsById(accountId)) {
+            throw new NotFoundException("Account %d was not found".formatted(accountId));
+        }
+        return transactionRepository.findByAccountIdOrderByCreatedAtDesc(accountId, pageable)
+                .map(this::toResponse);
     }
 
     private TransferResult createTransfer(TransferCommand command) {
@@ -151,6 +163,18 @@ public class TransactionService {
                 transfer.getAmount(),
                 transfer.getStatus(),
                 transfer.getIdempotencyKey()
+        );
+    }
+
+    private TransactionResponse toResponse(BankingTransaction transaction) {
+        return new TransactionResponse(
+                transaction.getId(),
+                transaction.getAccount().getId(),
+                transaction.getType(),
+                transaction.getAmount(),
+                transaction.getStatus(),
+                transaction.getReferenceId(),
+                transaction.getCreatedAt()
         );
     }
 
