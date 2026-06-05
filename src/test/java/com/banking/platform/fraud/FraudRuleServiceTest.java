@@ -1,6 +1,8 @@
 package com.banking.platform.fraud;
 
 import com.banking.platform.audit.AuditService;
+import com.banking.platform.transaction.LedgerEntryRepository;
+import com.banking.platform.transaction.LedgerEntryType;
 import com.banking.platform.transaction.TransactionRepository;
 import com.banking.platform.transaction.TransactionStatus;
 import com.banking.platform.transaction.TransactionType;
@@ -19,9 +21,10 @@ class FraudRuleServiceTest {
 
     FraudAlertRepository fraudAlertRepository = mock(FraudAlertRepository.class);
     TransactionRepository transactionRepository = mock(TransactionRepository.class);
+    LedgerEntryRepository ledgerEntryRepository = mock(LedgerEntryRepository.class);
     FraudAlertEventPublisher eventPublisher = mock(FraudAlertEventPublisher.class);
     AuditService auditService = mock(AuditService.class);
-    FraudRuleService fraudRuleService = new FraudRuleService(fraudAlertRepository, transactionRepository, eventPublisher, auditService, new BigDecimal("10000.00"));
+    FraudRuleService fraudRuleService = new FraudRuleService(fraudAlertRepository, transactionRepository, ledgerEntryRepository, eventPublisher, auditService, new BigDecimal("10000.00"));
 
     @Test
     void largeTransactionCreatesCriticalAlert() {
@@ -37,6 +40,7 @@ class FraudRuleServiceTest {
     @Test
     void moreThanFiveTransfersInTenMinutesCreatesHighVelocityAlert() {
         TransactionCreatedEvent event = event(TransactionType.TRANSFER, new BigDecimal("10.00"));
+        when(ledgerEntryRepository.existsByTransactionIdAndEntryType(event.transactionId(), LedgerEntryType.DEBIT)).thenReturn(true);
         when(transactionRepository.countRecentTransfersByCustomer(7L, event.createdAt().minusMinutes(10))).thenReturn(6L);
         when(fraudAlertRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 

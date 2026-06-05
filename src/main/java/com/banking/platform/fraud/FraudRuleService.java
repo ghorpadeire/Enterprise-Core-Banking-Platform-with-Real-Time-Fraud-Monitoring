@@ -1,6 +1,8 @@
 package com.banking.platform.fraud;
 
 import com.banking.platform.audit.AuditService;
+import com.banking.platform.transaction.LedgerEntryRepository;
+import com.banking.platform.transaction.LedgerEntryType;
 import com.banking.platform.transaction.TransactionRepository;
 import com.banking.platform.transaction.TransactionStatus;
 import com.banking.platform.transaction.TransactionType;
@@ -17,17 +19,20 @@ public class FraudRuleService {
 
     private final FraudAlertRepository fraudAlertRepository;
     private final TransactionRepository transactionRepository;
+    private final LedgerEntryRepository ledgerEntryRepository;
     private final FraudAlertEventPublisher eventPublisher;
     private final AuditService auditService;
     private final BigDecimal largeTransactionThreshold;
 
     public FraudRuleService(FraudAlertRepository fraudAlertRepository,
                             TransactionRepository transactionRepository,
+                            LedgerEntryRepository ledgerEntryRepository,
                             FraudAlertEventPublisher eventPublisher,
                             AuditService auditService,
                             @Value("${banking.fraud.large-transaction-threshold}") BigDecimal largeTransactionThreshold) {
         this.fraudAlertRepository = fraudAlertRepository;
         this.transactionRepository = transactionRepository;
+        this.ledgerEntryRepository = ledgerEntryRepository;
         this.eventPublisher = eventPublisher;
         this.auditService = auditService;
         this.largeTransactionThreshold = largeTransactionThreshold;
@@ -41,7 +46,7 @@ public class FraudRuleService {
         if (event.amount().compareTo(largeTransactionThreshold) > 0) {
             createAlert(event, FraudRuleCode.LARGE_TRANSACTION, FraudSeverity.CRITICAL, "Transaction exceeds configured large transaction threshold");
         }
-        if (event.type() == TransactionType.TRANSFER) {
+        if (event.type() == TransactionType.TRANSFER && ledgerEntryRepository.existsByTransactionIdAndEntryType(event.transactionId(), LedgerEntryType.DEBIT)) {
             OffsetDateTime since = event.createdAt().minusMinutes(10);
             long recentTransfers = transactionRepository.countRecentTransfersByCustomer(event.customerId(), since);
             if (recentTransfers > 5) {
