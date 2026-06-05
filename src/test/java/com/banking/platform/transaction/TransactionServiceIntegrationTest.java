@@ -114,6 +114,20 @@ class TransactionServiceIntegrationTest {
     }
 
     @Test
+    void frozenAccountPersistsFailedTransactionWithoutLedgerEntry() {
+        account.freeze();
+        accountRepository.saveAndFlush(account);
+
+        assertThatThrownBy(() -> transactionService.deposit(new MoneyMovementCommand(account.getId(), new BigDecimal("10.00"), "frozen-dep")))
+                .isInstanceOf(FrozenAccountException.class);
+
+        List<BankingTransaction> transactions = transactionRepository.findAll();
+        assertThat(transactions).hasSize(1);
+        assertThat(transactions.getFirst().getStatus()).isEqualTo(TransactionStatus.FAILED);
+        assertThat(ledgerEntryRepository.findAll()).isEmpty();
+    }
+
+    @Test
     void concurrentWithdrawalsDoNotLoseUpdate() throws Exception {
         transactionService.deposit(new MoneyMovementCommand(account.getId(), new BigDecimal("100.00"), "seed"));
 

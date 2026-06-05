@@ -38,6 +38,7 @@ public class TransactionService {
     public TransactionResult deposit(MoneyMovementCommand command) {
         BigDecimal amount = normalizeAmount(command.amount());
         Account account = lockedAccount(command.accountId());
+        rejectIfFrozen(account, TransactionType.DEPOSIT, amount, command.referenceId());
         ensureCanMoveMoney(account);
 
         account.credit(amount);
@@ -78,6 +79,8 @@ public class TransactionService {
         Account fromAccount = firstLocked.getId().equals(command.fromAccountId()) ? firstLocked : secondLocked;
         Account toAccount = firstLocked.getId().equals(command.toAccountId()) ? firstLocked : secondLocked;
 
+        rejectIfFrozen(fromAccount, TransactionType.TRANSFER, amount, command.referenceId());
+        rejectIfFrozen(toAccount, TransactionType.TRANSFER, amount, command.referenceId());
         ensureCanMoveMoney(fromAccount);
         ensureCanMoveMoney(toAccount);
         if (fromAccount.getAvailableBalance().compareTo(amount) < 0) {
@@ -111,6 +114,7 @@ public class TransactionService {
     public TransactionResult withdraw(MoneyMovementCommand command) {
         BigDecimal amount = normalizeAmount(command.amount());
         Account account = lockedAccount(command.accountId());
+        rejectIfFrozen(account, TransactionType.WITHDRAWAL, amount, command.referenceId());
         ensureCanMoveMoney(account);
         if (account.getAvailableBalance().compareTo(amount) < 0) {
             throw new InsufficientFundsException(account.getId());
@@ -132,6 +136,15 @@ public class TransactionService {
     private void ensureCanMoveMoney(Account account) {
         if (account.getStatus() != AccountStatus.ACTIVE) {
             throw new IllegalStateException("Account %d is not active".formatted(account.getId()));
+        }
+    }
+
+    private void rejectIfFrozen(Account account, TransactionType type, BigDecimal amount, String referenceId) {
+        if (account.getStatus() == AccountStatus.FROZEN) {
+            BankingTransaction failed = transactionRepository.save(
+                    new BankingTransaction(account, type, amount, TransactionStatus.FAILED, referenceId));
+            transactionEventPublisher.transactionCreated(failed);
+            throw new FrozenAccountException(account.getId());
         }
     }
 

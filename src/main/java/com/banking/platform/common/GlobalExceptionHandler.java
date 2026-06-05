@@ -1,6 +1,7 @@
 package com.banking.platform.common;
 
 import com.banking.platform.transaction.InsufficientFundsException;
+import com.banking.platform.transaction.FrozenAccountException;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +26,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(InsufficientFundsException.class)
     ResponseEntity<ApiResponse<Void>> insufficientFunds(InsufficientFundsException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(exception.getMessage()));
+    }
+
+    @ExceptionHandler(FrozenAccountException.class)
+    ResponseEntity<ApiResponse<Void>> frozenAccount(FrozenAccountException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(exception.getMessage()));
     }
 
