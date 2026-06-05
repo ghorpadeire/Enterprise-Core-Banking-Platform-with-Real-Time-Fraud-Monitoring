@@ -11,6 +11,17 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: banking-platform
+      auto-offset-reset: earliest
+      properties:
+        spring.json.trusted.packages: com.banking.platform.*
+    producer:
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+    listener:
+      ack-mode: record
 
 server:
   port: 8080
