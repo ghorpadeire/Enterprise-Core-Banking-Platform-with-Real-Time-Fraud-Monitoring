@@ -1,5 +1,6 @@
 package com.banking.platform.fraud;
 
+import com.banking.platform.audit.AuditService;
 import com.banking.platform.common.NotFoundException;
 import com.banking.platform.fraud.dto.FraudAlertResponse;
 import org.springframework.data.domain.Page;
@@ -11,9 +12,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class FraudAlertService {
 
     private final FraudAlertRepository fraudAlertRepository;
+    private final AuditService auditService;
 
-    public FraudAlertService(FraudAlertRepository fraudAlertRepository) {
+    public FraudAlertService(FraudAlertRepository fraudAlertRepository, AuditService auditService) {
         this.fraudAlertRepository = fraudAlertRepository;
+        this.auditService = auditService;
     }
 
     @Transactional(readOnly = true)
@@ -26,6 +29,7 @@ public class FraudAlertService {
         FraudAlert alert = fraudAlertRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Fraud alert %d was not found".formatted(id)));
         alert.resolve(analyst, notes);
+        auditService.log("FRAUD_ALERT_RESOLVED", "FRAUD_ALERT", alert.getId(), "Resolved by " + analyst);
         return toResponse(alert);
     }
 

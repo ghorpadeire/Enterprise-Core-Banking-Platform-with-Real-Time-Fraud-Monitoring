@@ -1,6 +1,7 @@
 package com.banking.platform.auth;
 
 import com.banking.platform.auth.dto.TokenResponse;
+import com.banking.platform.audit.AuditService;
 import io.jsonwebtoken.Claims;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -16,15 +17,18 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
     private final UserRepository userRepository;
+    private final AuditService auditService;
 
-    public AuthService(AuthenticationManager authenticationManager, JwtService jwtService, UserRepository userRepository) {
+    public AuthService(AuthenticationManager authenticationManager, JwtService jwtService, UserRepository userRepository, AuditService auditService) {
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
         this.userRepository = userRepository;
+        this.auditService = auditService;
     }
 
     public TokenResponse login(String username, String password) {
         Authentication authentication = authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(username, password));
+        auditService.log("AUTH_LOGIN", "USER", username, "JWT login succeeded");
         return tokensFor(authentication);
     }
 

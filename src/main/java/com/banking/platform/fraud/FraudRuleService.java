@@ -1,5 +1,6 @@
 package com.banking.platform.fraud;
 
+import com.banking.platform.audit.AuditService;
 import com.banking.platform.transaction.TransactionRepository;
 import com.banking.platform.transaction.TransactionStatus;
 import com.banking.platform.transaction.TransactionType;
@@ -17,15 +18,18 @@ public class FraudRuleService {
     private final FraudAlertRepository fraudAlertRepository;
     private final TransactionRepository transactionRepository;
     private final FraudAlertEventPublisher eventPublisher;
+    private final AuditService auditService;
     private final BigDecimal largeTransactionThreshold;
 
     public FraudRuleService(FraudAlertRepository fraudAlertRepository,
                             TransactionRepository transactionRepository,
                             FraudAlertEventPublisher eventPublisher,
+                            AuditService auditService,
                             @Value("${banking.fraud.large-transaction-threshold}") BigDecimal largeTransactionThreshold) {
         this.fraudAlertRepository = fraudAlertRepository;
         this.transactionRepository = transactionRepository;
         this.eventPublisher = eventPublisher;
+        this.auditService = auditService;
         this.largeTransactionThreshold = largeTransactionThreshold;
     }
 
@@ -55,6 +59,7 @@ public class FraudRuleService {
                 severity,
                 notes
         ));
+        auditService.log("FRAUD_ALERT_CREATED", "FRAUD_ALERT", alert.getId(), "Rule " + ruleCode + " severity " + severity);
         eventPublisher.alertCreated(alert);
     }
 }

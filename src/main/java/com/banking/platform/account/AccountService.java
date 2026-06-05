@@ -2,6 +2,7 @@ package com.banking.platform.account;
 
 import com.banking.platform.account.dto.AccountResponse;
 import com.banking.platform.account.dto.OpenAccountRequest;
+import com.banking.platform.audit.AuditService;
 import com.banking.platform.common.NotFoundException;
 import com.banking.platform.customer.Customer;
 import com.banking.platform.customer.CustomerRepository;
@@ -15,10 +16,12 @@ public class AccountService {
 
     private final AccountRepository accountRepository;
     private final CustomerRepository customerRepository;
+    private final AuditService auditService;
 
-    public AccountService(AccountRepository accountRepository, CustomerRepository customerRepository) {
+    public AccountService(AccountRepository accountRepository, CustomerRepository customerRepository, AuditService auditService) {
         this.accountRepository = accountRepository;
         this.customerRepository = customerRepository;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -29,7 +32,9 @@ public class AccountService {
         String accountNumber = request.accountNumber() == null || request.accountNumber().isBlank()
                 ? "ACC%012d".formatted(Math.abs(System.nanoTime() % 1_000_000_000_000L))
                 : request.accountNumber();
-        return toResponse(accountRepository.save(new Account(customer, accountNumber, request.accountType(), limit)));
+        Account account = accountRepository.save(new Account(customer, accountNumber, request.accountType(), limit));
+        auditService.log("ACCOUNT_OPENED", "ACCOUNT", account.getId(), "Account opened for customer " + customer.getId());
+        return toResponse(account);
     }
 
     @Transactional(readOnly = true)
@@ -44,6 +49,7 @@ public class AccountService {
         Account account = accountRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new NotFoundException("Account %d was not found".formatted(id)));
         account.freeze();
+        auditService.log("ACCOUNT_FROZEN", "ACCOUNT", account.getId(), "Account frozen");
         return toResponse(account);
     }
 
@@ -52,6 +58,7 @@ public class AccountService {
         Account account = accountRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new NotFoundException("Account %d was not found".formatted(id)));
         account.unfreeze();
+        auditService.log("ACCOUNT_UNFROZEN", "ACCOUNT", account.getId(), "Account unfrozen");
         return toResponse(account);
     }
 

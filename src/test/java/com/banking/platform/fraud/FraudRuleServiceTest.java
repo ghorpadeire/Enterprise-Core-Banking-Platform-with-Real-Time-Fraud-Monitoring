@@ -1,5 +1,6 @@
 package com.banking.platform.fraud;
 
+import com.banking.platform.audit.AuditService;
 import com.banking.platform.transaction.TransactionRepository;
 import com.banking.platform.transaction.TransactionStatus;
 import com.banking.platform.transaction.TransactionType;
@@ -19,7 +20,8 @@ class FraudRuleServiceTest {
     FraudAlertRepository fraudAlertRepository = mock(FraudAlertRepository.class);
     TransactionRepository transactionRepository = mock(TransactionRepository.class);
     FraudAlertEventPublisher eventPublisher = mock(FraudAlertEventPublisher.class);
-    FraudRuleService fraudRuleService = new FraudRuleService(fraudAlertRepository, transactionRepository, eventPublisher, new BigDecimal("10000.00"));
+    AuditService auditService = mock(AuditService.class);
+    FraudRuleService fraudRuleService = new FraudRuleService(fraudAlertRepository, transactionRepository, eventPublisher, auditService, new BigDecimal("10000.00"));
 
     @Test
     void largeTransactionCreatesCriticalAlert() {

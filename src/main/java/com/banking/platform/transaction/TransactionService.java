@@ -3,6 +3,7 @@ package com.banking.platform.transaction;
 import com.banking.platform.account.Account;
 import com.banking.platform.account.AccountRepository;
 import com.banking.platform.account.AccountStatus;
+import com.banking.platform.audit.AuditService;
 import com.banking.platform.common.NotFoundException;
 import com.banking.platform.transaction.dto.TransactionResponse;
 import org.springframework.data.domain.Page;
@@ -21,17 +22,20 @@ public class TransactionService {
     private final LedgerEntryRepository ledgerEntryRepository;
     private final TransferRepository transferRepository;
     private final TransactionEventPublisher transactionEventPublisher;
+    private final AuditService auditService;
 
     public TransactionService(AccountRepository accountRepository,
                               TransactionRepository transactionRepository,
                               LedgerEntryRepository ledgerEntryRepository,
                               TransferRepository transferRepository,
-                              TransactionEventPublisher transactionEventPublisher) {
+                              TransactionEventPublisher transactionEventPublisher,
+                              AuditService auditService) {
         this.accountRepository = accountRepository;
         this.transactionRepository = transactionRepository;
         this.ledgerEntryRepository = ledgerEntryRepository;
         this.transferRepository = transferRepository;
         this.transactionEventPublisher = transactionEventPublisher;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -46,6 +50,7 @@ public class TransactionService {
                 new BankingTransaction(account, TransactionType.DEPOSIT, amount, TransactionStatus.POSTED, command.referenceId()));
         ledgerEntryRepository.save(new LedgerEntry(account, transaction, LedgerEntryType.CREDIT, amount, account.getLedgerBalance()));
         transactionEventPublisher.transactionCreated(transaction);
+        auditService.log("TRANSACTION_DEPOSIT_POSTED", "TRANSACTION", transaction.getId(), "Deposit posted to account " + account.getId());
         return toResult(transaction);
     }
 
@@ -107,6 +112,7 @@ public class TransactionService {
         ));
         transactionEventPublisher.transactionCreated(withdrawal);
         transactionEventPublisher.transactionCreated(deposit);
+        auditService.log("TRANSFER_POSTED", "TRANSFER", transfer.getId(), "Transfer posted from account " + fromAccount.getId() + " to " + toAccount.getId());
         return toTransferResult(transfer);
     }
 
@@ -125,6 +131,7 @@ public class TransactionService {
                 new BankingTransaction(account, TransactionType.WITHDRAWAL, amount, TransactionStatus.POSTED, command.referenceId()));
         ledgerEntryRepository.save(new LedgerEntry(account, transaction, LedgerEntryType.DEBIT, amount, account.getLedgerBalance()));
         transactionEventPublisher.transactionCreated(transaction);
+        auditService.log("TRANSACTION_WITHDRAWAL_POSTED", "TRANSACTION", transaction.getId(), "Withdrawal posted from account " + account.getId());
         return toResult(transaction);
     }
 
@@ -144,6 +151,7 @@ public class TransactionService {
             BankingTransaction failed = transactionRepository.save(
                     new BankingTransaction(account, type, amount, TransactionStatus.FAILED, referenceId));
             transactionEventPublisher.transactionCreated(failed);
+            auditService.log("TRANSACTION_FAILED_FROZEN_ACCOUNT", "TRANSACTION", failed.getId(), "Frozen account attempt on account " + account.getId());
             throw new FrozenAccountException(account.getId());
         }
     }
