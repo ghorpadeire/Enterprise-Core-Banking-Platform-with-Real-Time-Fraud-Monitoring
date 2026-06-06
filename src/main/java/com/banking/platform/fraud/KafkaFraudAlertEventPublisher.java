@@ -3,10 +3,12 @@ package com.banking.platform.fraud;
 import com.banking.platform.common.AfterCommitExecutor;
 import com.banking.platform.fraud.event.FraudAlertCreatedEvent;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
+@ConditionalOnProperty(name = "banking.kafka.enabled", havingValue = "true", matchIfMissing = true)
 class KafkaFraudAlertEventPublisher implements FraudAlertEventPublisher {
 
     private final KafkaTemplate<String, Object> kafkaTemplate;

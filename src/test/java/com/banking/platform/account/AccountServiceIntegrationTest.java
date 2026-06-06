@@ -27,7 +27,10 @@ import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(properties = "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration")
+@SpringBootTest(properties = {
+        "banking.kafka.enabled=false",
+        "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration"
+})
 @Testcontainers
 class AccountServiceIntegrationTest {
 
@@ -66,16 +69,17 @@ class AccountServiceIntegrationTest {
     FraudAlertEventPublisher fraudAlertEventPublisher;
 
     Customer customer;
+    long auditLogBaseline;
 
     @BeforeEach
     void setUp() {
-        jdbcTemplate.execute("TRUNCATE TABLE audit_logs RESTART IDENTITY");
         accountRepository.deleteAll();
         customerRepository.deleteAll();
         userRepository.deleteAll();
 
         User user = userRepository.save(new User("account-test", "hash", Role.CUSTOMER, UserStatus.ACTIVE));
         customer = customerRepository.save(new Customer(user, "Account Test", "account@example.com", "+353200000", KycStatus.VERIFIED));
+        auditLogBaseline = auditLogCount();
     }
 
     @Test
@@ -92,7 +96,7 @@ class AccountServiceIntegrationTest {
         assertThat(account.getAvailableBalance()).isEqualByComparingTo("0.00");
         assertThat(account.getLedgerBalance()).isEqualByComparingTo("0.00");
         assertThat(account.getDailyTransferLimit()).isEqualByComparingTo("7500.00");
-        assertThat(auditLogCount()).isEqualTo(1);
+        assertThat(auditLogCount()).isEqualTo(auditLogBaseline + 1);
     }
 
     @Test
@@ -106,7 +110,7 @@ class AccountServiceIntegrationTest {
 
         assertThat(accountService.freeze(opened.id()).status()).isEqualTo(AccountStatus.FROZEN);
         assertThat(accountService.unfreeze(opened.id()).status()).isEqualTo(AccountStatus.ACTIVE);
-        assertThat(auditLogCount()).isEqualTo(3);
+        assertThat(auditLogCount()).isEqualTo(auditLogBaseline + 3);
     }
 
     private long auditLogCount() {

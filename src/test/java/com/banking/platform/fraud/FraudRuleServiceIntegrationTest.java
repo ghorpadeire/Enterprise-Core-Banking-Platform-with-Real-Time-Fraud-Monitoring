@@ -24,7 +24,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -37,7 +36,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 
-@SpringBootTest(properties = "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration")
+@SpringBootTest(properties = {
+        "banking.kafka.enabled=false",
+        "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration"
+})
 @Testcontainers
 class FraudRuleServiceIntegrationTest {
 
@@ -81,9 +83,6 @@ class FraudRuleServiceIntegrationTest {
     @Autowired
     UserRepository userRepository;
 
-    @Autowired
-    JdbcTemplate jdbcTemplate;
-
     @MockBean
     TransactionEventPublisher transactionEventPublisher;
 
@@ -95,7 +94,6 @@ class FraudRuleServiceIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        jdbcTemplate.execute("TRUNCATE TABLE audit_logs RESTART IDENTITY");
         fraudAlertRepository.deleteAll();
         ledgerEntryRepository.deleteAll();
         transferRepository.deleteAll();

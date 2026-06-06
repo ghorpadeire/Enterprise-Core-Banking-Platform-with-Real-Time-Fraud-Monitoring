@@ -44,6 +44,7 @@ banking:
   fraud:
     large-transaction-threshold: 10000.00
   kafka:
+    enabled: true
     topics:
       transactions-created: banking.transactions.created
       fraud-alerts-created: banking.fraud.alerts.created
