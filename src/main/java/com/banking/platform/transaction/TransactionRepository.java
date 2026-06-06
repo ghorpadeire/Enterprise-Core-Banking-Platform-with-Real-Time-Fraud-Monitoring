@@ -21,6 +21,9 @@ public interface TransactionRepository extends JpaRepository<BankingTransaction,
               and t.status = com.banking.platform.transaction.TransactionStatus.POSTED
               and l.entryType = com.banking.platform.transaction.LedgerEntryType.DEBIT
               and t.createdAt >= :since
+              and t.createdAt <= :until
             """)
-    long countRecentTransfersByCustomer(@Param("customerId") Long customerId, @Param("since") OffsetDateTime since);
+    long countRecentTransfersByCustomer(@Param("customerId") Long customerId,
+                                        @Param("since") OffsetDateTime since,
+                                        @Param("until") OffsetDateTime until);
 }

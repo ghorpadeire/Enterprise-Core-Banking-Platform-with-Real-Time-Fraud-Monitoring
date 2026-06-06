@@ -49,7 +49,7 @@ public class FraudRuleService {
         }
         if (event.type() == TransactionType.TRANSFER && ledgerEntryRepository.existsByTransactionIdAndEntryType(event.transactionId(), LedgerEntryType.DEBIT)) {
             OffsetDateTime since = event.createdAt().minusMinutes(10);
-            long recentTransfers = transactionRepository.countRecentTransfersByCustomer(event.customerId(), since);
+            long recentTransfers = transactionRepository.countRecentTransfersByCustomer(event.customerId(), since, event.createdAt());
             if (recentTransfers > 5) {
                 createAlert(event, FraudRuleCode.HIGH_VELOCITY, FraudSeverity.HIGH, "More than five transfers in ten minutes for the same customer");
             }
@@ -57,6 +57,9 @@ public class FraudRuleService {
     }
 
     private void createAlert(TransactionCreatedEvent event, FraudRuleCode ruleCode, FraudSeverity severity, String notes) {
+        if (fraudAlertRepository.existsByTransactionIdAndRuleCode(event.transactionId(), ruleCode)) {
+            return;
+        }
         FraudAlert alert = fraudAlertRepository.save(new FraudAlert(
                 event.transactionId(),
                 event.accountId(),

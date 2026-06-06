@@ -28,7 +28,7 @@ public class AuthService {
 
     public TokenResponse login(String username, String password) {
         Authentication authentication = authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(username, password));
-        auditService.log("AUTH_LOGIN", "USER", username, "JWT login succeeded");
+        auditService.logAs(authentication.getName(), "AUTH_LOGIN", "USER", username, "JWT login succeeded");
         return tokensFor(authentication);
     }
 
@@ -45,6 +45,7 @@ public class AuthService {
                 null,
                 List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()))
         );
+        auditService.logAs(user.getUsername(), "AUTH_REFRESH", "USER", user.getUsername(), "Refresh token rotated");
         // TODO store refresh token identifiers in Redis so logout and revocation survive token theft.
         return tokensFor(authentication);
     }

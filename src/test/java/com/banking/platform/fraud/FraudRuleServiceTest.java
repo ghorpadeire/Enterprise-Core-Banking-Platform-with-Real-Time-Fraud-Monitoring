@@ -14,6 +14,7 @@ import java.time.OffsetDateTime;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -41,13 +42,27 @@ class FraudRuleServiceTest {
     void moreThanFiveTransfersInTenMinutesCreatesHighVelocityAlert() {
         TransactionCreatedEvent event = event(TransactionType.TRANSFER, new BigDecimal("10.00"));
         when(ledgerEntryRepository.existsByTransactionIdAndEntryType(event.transactionId(), LedgerEntryType.DEBIT)).thenReturn(true);
-        when(transactionRepository.countRecentTransfersByCustomer(7L, event.createdAt().minusMinutes(10))).thenReturn(6L);
+        when(transactionRepository.countRecentTransfersByCustomer(7L, event.createdAt().minusMinutes(10), event.createdAt())).thenReturn(6L);
         when(fraudAlertRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         fraudRuleService.evaluate(event);
 
         verify(fraudAlertRepository).save(any(FraudAlert.class));
         verify(eventPublisher).alertCreated(any(FraudAlert.class));
+    }
+
+    @Test
+    void duplicateKafkaDeliveryDoesNotCreateDuplicateAlert() {
+        TransactionCreatedEvent event = event(TransactionType.DEPOSIT, new BigDecimal("10000.01"));
+        when(fraudAlertRepository.existsByTransactionIdAndRuleCode(event.transactionId(), FraudRuleCode.LARGE_TRANSACTION))
+                .thenReturn(false, true);
+        when(fraudAlertRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        fraudRuleService.evaluate(event);
+        fraudRuleService.evaluate(event);
+
+        verify(fraudAlertRepository, times(1)).save(any(FraudAlert.class));
+        verify(eventPublisher, times(1)).alertCreated(any(FraudAlert.class));
     }
 
     private TransactionCreatedEvent event(TransactionType type, BigDecimal amount) {

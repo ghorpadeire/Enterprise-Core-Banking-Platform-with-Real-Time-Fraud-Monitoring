@@ -19,7 +19,12 @@ public class AuditService {
 
     @Transactional
     public void log(String action, String entityType, Object entityId, String details) {
-        auditLogRepository.save(new AuditLog(currentActor(), action, entityType, String.valueOf(entityId), details));
+        logAs(currentActor(), action, entityType, entityId, details);
+    }
+
+    @Transactional
+    public void logAs(String actor, String action, String entityType, Object entityId, String details) {
+        auditLogRepository.save(new AuditLog(actor, action, entityType, String.valueOf(entityId), details));
     }
 
     @Transactional(readOnly = true)

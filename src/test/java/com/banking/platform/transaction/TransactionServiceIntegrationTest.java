@@ -120,6 +120,16 @@ class TransactionServiceIntegrationTest {
     }
 
     @Test
+    void rejectsAmountWithMoreThanTwoFractionDigitsInsteadOfRounding() {
+        assertThatThrownBy(() -> transactionService.deposit(new MoneyMovementCommand(account.getId(), new BigDecimal("10.005"), "precision")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("two decimal");
+
+        assertThat(transactionRepository.findAll()).isEmpty();
+        assertThat(ledgerEntryRepository.findAll()).isEmpty();
+    }
+
+    @Test
     void frozenAccountPersistsFailedTransactionWithoutLedgerEntry() {
         account.freeze();
         accountRepository.saveAndFlush(account);

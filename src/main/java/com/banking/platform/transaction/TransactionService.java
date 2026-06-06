@@ -160,7 +160,11 @@ public class TransactionService {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Amount must be greater than zero");
         }
-        return amount.setScale(2, RoundingMode.HALF_UP);
+        try {
+            return amount.setScale(2, RoundingMode.UNNECESSARY);
+        } catch (ArithmeticException exception) {
+            throw new IllegalArgumentException("Amount must have at most two decimal places", exception);
+        }
     }
 
     private TransactionResult toResult(BankingTransaction transaction) {
