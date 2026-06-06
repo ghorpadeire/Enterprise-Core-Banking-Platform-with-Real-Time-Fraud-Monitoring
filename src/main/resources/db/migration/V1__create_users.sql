@@ -14,7 +14,7 @@ CREATE INDEX idx_users_status ON users(status);
 
 -- DEV ONLY: demo users use password "password"; replace this seed strategy before any non-local deployment.
 INSERT INTO users (username, password_hash, role, status) VALUES
-('admin', '$2a$10$7EqJtq98hPqEX7fNZaFWoOhiuUrhziE41sMPopx6AE7oz7IYcWPZC', 'ADMIN', 'ACTIVE'),
-('support', '$2a$10$7EqJtq98hPqEX7fNZaFWoOhiuUrhziE41sMPopx6AE7oz7IYcWPZC', 'SUPPORT_AGENT', 'ACTIVE'),
-('analyst', '$2a$10$7EqJtq98hPqEX7fNZaFWoOhiuUrhziE41sMPopx6AE7oz7IYcWPZC', 'FRAUD_ANALYST', 'ACTIVE'),
-('customer', '$2a$10$7EqJtq98hPqEX7fNZaFWoOhiuUrhziE41sMPopx6AE7oz7IYcWPZC', 'CUSTOMER', 'ACTIVE');
+('admin', '$2a$10$hG5YqPEvfmsZkub6zCfeaucZ1Id0WLHIA9ueR6YtOh.i2A5rkaKKm', 'ADMIN', 'ACTIVE'),
+('support', '$2a$10$hG5YqPEvfmsZkub6zCfeaucZ1Id0WLHIA9ueR6YtOh.i2A5rkaKKm', 'SUPPORT_AGENT', 'ACTIVE'),
+('analyst', '$2a$10$hG5YqPEvfmsZkub6zCfeaucZ1Id0WLHIA9ueR6YtOh.i2A5rkaKKm', 'FRAUD_ANALYST', 'ACTIVE'),
+('customer', '$2a$10$hG5YqPEvfmsZkub6zCfeaucZ1Id0WLHIA9ueR6YtOh.i2A5rkaKKm', 'CUSTOMER', 'ACTIVE');
