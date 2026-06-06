@@ -2,6 +2,8 @@ package com.banking.platform.common;
 
 import com.banking.platform.transaction.InsufficientFundsException;
 import com.banking.platform.transaction.FrozenAccountException;
+import com.banking.platform.transaction.DailyTransferLimitExceededException;
+import org.springframework.dao.DataIntegrityViolationException;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -32,6 +34,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(FrozenAccountException.class)
     ResponseEntity<ApiResponse<Void>> frozenAccount(FrozenAccountException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(exception.getMessage()));
+    }
+
+    @ExceptionHandler(DailyTransferLimitExceededException.class)
+    ResponseEntity<ApiResponse<Void>> dailyTransferLimit(DailyTransferLimitExceededException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(exception.getMessage()));
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<ApiResponse<Void>> dataConflict(DataIntegrityViolationException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error("Request conflicts with existing data"));
     }
 
     @ExceptionHandler(BadCredentialsException.class)

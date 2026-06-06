@@ -13,6 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.ZoneOffset;
+import java.time.OffsetDateTime;
+import java.util.UUID;
 
 @Service
 public class TransactionService {
@@ -21,6 +24,7 @@ public class TransactionService {
     private final TransactionRepository transactionRepository;
     private final LedgerEntryRepository ledgerEntryRepository;
     private final TransferRepository transferRepository;
+    private final IdempotencyLockService idempotencyLockService;
     private final TransactionEventPublisher transactionEventPublisher;
     private final AuditService auditService;
 
@@ -28,12 +32,14 @@ public class TransactionService {
                               TransactionRepository transactionRepository,
                               LedgerEntryRepository ledgerEntryRepository,
                               TransferRepository transferRepository,
+                              IdempotencyLockService idempotencyLockService,
                               TransactionEventPublisher transactionEventPublisher,
                               AuditService auditService) {
         this.accountRepository = accountRepository;
         this.transactionRepository = transactionRepository;
         this.ledgerEntryRepository = ledgerEntryRepository;
         this.transferRepository = transferRepository;
+        this.idempotencyLockService = idempotencyLockService;
         this.transactionEventPublisher = transactionEventPublisher;
         this.auditService = auditService;
     }
@@ -41,13 +47,14 @@ public class TransactionService {
     @Transactional(noRollbackFor = FrozenAccountException.class)
     public TransactionResult deposit(MoneyMovementCommand command) {
         BigDecimal amount = normalizeAmount(command.amount());
+        String referenceId = normalizeReferenceId(command.referenceId());
         Account account = lockedAccount(command.accountId());
-        rejectIfFrozen(account, TransactionType.DEPOSIT, amount, command.referenceId());
+        rejectIfFrozen(account, TransactionType.DEPOSIT, amount, referenceId);
         ensureCanMoveMoney(account);
 
         account.credit(amount);
         BankingTransaction transaction = transactionRepository.save(
-                new BankingTransaction(account, TransactionType.DEPOSIT, amount, TransactionStatus.POSTED, command.referenceId()));
+                new BankingTransaction(account, TransactionType.DEPOSIT, amount, TransactionStatus.POSTED, referenceId));
         ledgerEntryRepository.save(new LedgerEntry(account, transaction, LedgerEntryType.CREDIT, amount, account.getLedgerBalance()));
         transactionEventPublisher.transactionCreated(transaction);
         auditService.log("TRANSACTION_DEPOSIT_POSTED", "TRANSACTION", transaction.getId(), "Deposit posted to account " + account.getId());
@@ -59,6 +66,7 @@ public class TransactionService {
         if (command.idempotencyKey() == null || command.idempotencyKey().isBlank()) {
             throw new IllegalArgumentException("Idempotency key is required");
         }
+        idempotencyLockService.lock(command.idempotencyKey());
         return transferRepository.findByIdempotencyKey(command.idempotencyKey())
                 .map(this::toTransferResult)
                 .orElseGet(() -> createTransfer(command));
@@ -75,6 +83,7 @@ public class TransactionService {
 
     private TransferResult createTransfer(TransferCommand command) {
         BigDecimal amount = normalizeAmount(command.amount());
+        String referenceId = normalizeReferenceId(command.referenceId());
         if (command.fromAccountId().equals(command.toAccountId())) {
             throw new IllegalArgumentException("Transfer accounts must be different");
         }
@@ -84,10 +93,11 @@ public class TransactionService {
         Account fromAccount = firstLocked.getId().equals(command.fromAccountId()) ? firstLocked : secondLocked;
         Account toAccount = firstLocked.getId().equals(command.toAccountId()) ? firstLocked : secondLocked;
 
-        rejectIfFrozen(fromAccount, TransactionType.TRANSFER, amount, command.referenceId());
-        rejectIfFrozen(toAccount, TransactionType.TRANSFER, amount, command.referenceId());
+        rejectIfFrozen(fromAccount, TransactionType.TRANSFER, amount, referenceId);
+        rejectIfFrozen(toAccount, TransactionType.TRANSFER, amount, referenceId);
         ensureCanMoveMoney(fromAccount);
         ensureCanMoveMoney(toAccount);
+        ensureDailyTransferLimit(fromAccount, amount);
         if (fromAccount.getAvailableBalance().compareTo(amount) < 0) {
             throw new InsufficientFundsException(fromAccount.getId());
         }
@@ -96,9 +106,9 @@ public class TransactionService {
         toAccount.credit(amount);
 
         BankingTransaction withdrawal = transactionRepository.save(
-                new BankingTransaction(fromAccount, TransactionType.TRANSFER, amount, TransactionStatus.POSTED, command.referenceId()));
+                new BankingTransaction(fromAccount, TransactionType.TRANSFER, amount, TransactionStatus.POSTED, referenceId));
         BankingTransaction deposit = transactionRepository.save(
-                new BankingTransaction(toAccount, TransactionType.TRANSFER, amount, TransactionStatus.POSTED, command.referenceId()));
+                new BankingTransaction(toAccount, TransactionType.TRANSFER, amount, TransactionStatus.POSTED, referenceId));
         ledgerEntryRepository.save(new LedgerEntry(fromAccount, withdrawal, LedgerEntryType.DEBIT, amount, fromAccount.getLedgerBalance()));
         ledgerEntryRepository.save(new LedgerEntry(toAccount, deposit, LedgerEntryType.CREDIT, amount, toAccount.getLedgerBalance()));
         Transfer transfer = transferRepository.save(new Transfer(
@@ -119,8 +129,9 @@ public class TransactionService {
     @Transactional(noRollbackFor = FrozenAccountException.class)
     public TransactionResult withdraw(MoneyMovementCommand command) {
         BigDecimal amount = normalizeAmount(command.amount());
+        String referenceId = normalizeReferenceId(command.referenceId());
         Account account = lockedAccount(command.accountId());
-        rejectIfFrozen(account, TransactionType.WITHDRAWAL, amount, command.referenceId());
+        rejectIfFrozen(account, TransactionType.WITHDRAWAL, amount, referenceId);
         ensureCanMoveMoney(account);
         if (account.getAvailableBalance().compareTo(amount) < 0) {
             throw new InsufficientFundsException(account.getId());
@@ -128,7 +139,7 @@ public class TransactionService {
 
         account.debit(amount);
         BankingTransaction transaction = transactionRepository.save(
-                new BankingTransaction(account, TransactionType.WITHDRAWAL, amount, TransactionStatus.POSTED, command.referenceId()));
+                new BankingTransaction(account, TransactionType.WITHDRAWAL, amount, TransactionStatus.POSTED, referenceId));
         ledgerEntryRepository.save(new LedgerEntry(account, transaction, LedgerEntryType.DEBIT, amount, account.getLedgerBalance()));
         transactionEventPublisher.transactionCreated(transaction);
         auditService.log("TRANSACTION_WITHDRAWAL_POSTED", "TRANSACTION", transaction.getId(), "Withdrawal posted from account " + account.getId());
@@ -164,6 +175,24 @@ public class TransactionService {
             return amount.setScale(2, RoundingMode.UNNECESSARY);
         } catch (ArithmeticException exception) {
             throw new IllegalArgumentException("Amount must have at most two decimal places", exception);
+        }
+    }
+
+    private String normalizeReferenceId(String referenceId) {
+        if (referenceId == null || referenceId.isBlank()) {
+            return UUID.randomUUID().toString();
+        }
+        if (referenceId.length() > 120) {
+            throw new IllegalArgumentException("Reference id must be at most 120 characters");
+        }
+        return referenceId;
+    }
+
+    private void ensureDailyTransferLimit(Account account, BigDecimal amount) {
+        OffsetDateTime startOfDay = OffsetDateTime.now(ZoneOffset.UTC).toLocalDate().atStartOfDay().atOffset(ZoneOffset.UTC);
+        BigDecimal transferredToday = transactionRepository.sumOutgoingTransfers(account.getId(), startOfDay, startOfDay.plusDays(1));
+        if (transferredToday.add(amount).compareTo(account.getDailyTransferLimit()) > 0) {
+            throw new DailyTransferLimitExceededException(account.getId());
         }
     }
 

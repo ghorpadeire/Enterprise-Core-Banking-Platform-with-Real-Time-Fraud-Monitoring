@@ -27,6 +27,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -34,7 +35,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.verify;
 
 @SpringBootTest(properties = {
-        "spring.kafka.bootstrap-servers=localhost:65535",
+        "banking.kafka.enabled=false",
         "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration"
 })
 @Testcontainers
@@ -108,6 +109,14 @@ class TransactionServiceIntegrationTest {
         assertThat(entries).hasSize(1);
         assertThat(entries.getFirst().getEntryType()).isEqualTo(LedgerEntryType.CREDIT);
         assertThat(entries.getFirst().getBalanceAfter()).isEqualByComparingTo("125.50");
+    }
+
+    @Test
+    void depositGeneratesReferenceWhenClientOmitsIt() {
+        TransactionResult result = transactionService.deposit(new MoneyMovementCommand(account.getId(), new BigDecimal("5.00"), null));
+
+        assertThat(result.referenceId()).isNotBlank();
+        assertThat(transactionRepository.findById(result.transactionId()).orElseThrow().getReferenceId()).isEqualTo(result.referenceId());
     }
 
     @Test
@@ -222,5 +231,60 @@ class TransactionServiceIntegrationTest {
         assertThat(source.getAvailableBalance()).isEqualByComparingTo("175.00");
         assertThat(destination.getAvailableBalance()).isEqualByComparingTo("75.00");
         assertThat(ledgerEntryRepository.findAll()).hasSize(3);
+    }
+
+    @Test
+    void transferRejectsAmountThatWouldExceedDailyLimit() {
+        transactionService.deposit(new MoneyMovementCommand(account.getId(), new BigDecimal("6000.00"), "daily-limit-seed"));
+        transactionService.transfer(new TransferCommand(
+                account.getId(), destinationAccount.getId(), new BigDecimal("5000.00"), "daily-limit-first", "daily-limit-idem-1"));
+
+        assertThatThrownBy(() -> transactionService.transfer(new TransferCommand(
+                account.getId(), destinationAccount.getId(), new BigDecimal("0.01"), "daily-limit-second", "daily-limit-idem-2")))
+                .isInstanceOf(DailyTransferLimitExceededException.class);
+
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getAvailableBalance()).isEqualByComparingTo("1000.00");
+        assertThat(transferRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void concurrentDuplicateIdempotencyKeyReturnsSameTransferWithoutDoubleMovingMoney() throws Exception {
+        transactionService.deposit(new MoneyMovementCommand(account.getId(), new BigDecimal("250.00"), "seed-concurrent-idem"));
+        TransferCommand command = new TransferCommand(
+                account.getId(),
+                destinationAccount.getId(),
+                new BigDecimal("75.00"),
+                "concurrent-transfer-ref",
+                "idem-concurrent"
+        );
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicReference<TransferResult> first = new AtomicReference<>();
+        AtomicReference<TransferResult> second = new AtomicReference<>();
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            executor.submit(() -> {
+                ready.countDown();
+                start.await(5, TimeUnit.SECONDS);
+                first.set(transactionService.transfer(command));
+                return null;
+            });
+            executor.submit(() -> {
+                ready.countDown();
+                start.await(5, TimeUnit.SECONDS);
+                second.set(transactionService.transfer(command));
+                return null;
+            });
+
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            executor.shutdown();
+            assertThat(executor.awaitTermination(20, TimeUnit.SECONDS)).isTrue();
+        }
+
+        assertThat(first.get().transferId()).isEqualTo(second.get().transferId());
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getAvailableBalance()).isEqualByComparingTo("175.00");
+        assertThat(accountRepository.findById(destinationAccount.getId()).orElseThrow().getAvailableBalance()).isEqualByComparingTo("75.00");
+        assertThat(transferRepository.count()).isEqualTo(1);
     }
 }
