@@ -4,6 +4,7 @@ import com.banking.platform.auth.dto.TokenResponse;
 import com.banking.platform.audit.AuditService;
 import io.jsonwebtoken.Claims;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -27,9 +28,14 @@ public class AuthService {
     }
 
     public TokenResponse login(String username, String password) {
-        Authentication authentication = authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(username, password));
-        auditService.logAs(authentication.getName(), "AUTH_LOGIN", "USER", username, "JWT login succeeded");
-        return tokensFor(authentication);
+        try {
+            Authentication authentication = authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(username, password));
+            auditService.logAs(authentication.getName(), "AUTH_LOGIN", "USER", username, "JWT login succeeded");
+            return tokensFor(authentication);
+        } catch (AuthenticationException exception) {
+            auditService.logAs(username, "AUTH_LOGIN_FAILED", "USER", username, "JWT login failed");
+            throw exception;
+        }
     }
 
     public TokenResponse refresh(String refreshToken) {
