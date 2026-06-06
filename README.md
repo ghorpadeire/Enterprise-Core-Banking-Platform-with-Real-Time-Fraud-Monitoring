@@ -69,6 +69,7 @@ http://localhost:8080/actuator/health
 - Transfer requires `X-Idempotency-Key`.
 - Transaction history and fraud/audit lists are paginated with Spring `Pageable` parameters.
 - Frozen account attempts persist a `FAILED` transaction and publish `banking.transactions.created`, but do not write ledger entries.
+- Kafka transaction and fraud-alert events are dispatched only after the surrounding database transaction commits.
 
 ## Fraud Rules
 
@@ -84,7 +85,7 @@ mvn test
 docker compose config
 ```
 
-`mvn test` requires Docker because money-core integration tests use PostgreSQL Testcontainers. If Docker Desktop is not running, Testcontainers fails before the database tests start.
+`mvn test` requires Docker because account, money-core, and fraud integration tests use PostgreSQL Testcontainers. If Docker Desktop is not running, Testcontainers fails before the database tests start.
 
 ## Known Portfolio Tradeoffs
 
