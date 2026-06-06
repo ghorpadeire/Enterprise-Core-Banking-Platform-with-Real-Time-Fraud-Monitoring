@@ -67,6 +67,8 @@ http://localhost:8080/actuator/health
 - Login: `POST /api/v1/auth/login`
 - Refresh: `POST /api/v1/auth/refresh`
 - Transfer requires `X-Idempotency-Key`.
+- Concurrent requests using the same idempotency key are serialized with a PostgreSQL transaction-scoped advisory lock and return the original transfer.
+- Transfers enforce the source account's configured daily transfer limit using a UTC calendar-day window.
 - Transaction history and fraud/audit lists are paginated with Spring `Pageable` parameters.
 - Frozen account attempts persist a `FAILED` transaction and publish `banking.transactions.created`, but do not write ledger entries.
 - Kafka transaction and fraud-alert events are dispatched only after the surrounding database transaction commits.
