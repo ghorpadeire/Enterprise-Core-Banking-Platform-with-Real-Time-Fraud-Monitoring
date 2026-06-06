@@ -1,5 +1,6 @@
 package com.banking.platform.transaction;
 
+import com.banking.platform.common.AfterCommitExecutor;
 import com.banking.platform.transaction.event.TransactionCreatedEvent;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -11,11 +12,14 @@ import org.springframework.stereotype.Component;
 class KafkaTransactionEventPublisher implements TransactionEventPublisher {
 
     private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final AfterCommitExecutor afterCommitExecutor;
     private final String topic;
 
     KafkaTransactionEventPublisher(KafkaTemplate<String, Object> kafkaTemplate,
+                                   AfterCommitExecutor afterCommitExecutor,
                                    @Value("${banking.kafka.topics.transactions-created}") String topic) {
         this.kafkaTemplate = kafkaTemplate;
+        this.afterCommitExecutor = afterCommitExecutor;
         this.topic = topic;
     }
 
@@ -31,6 +35,6 @@ class KafkaTransactionEventPublisher implements TransactionEventPublisher {
                 transaction.getReferenceId(),
                 transaction.getCreatedAt()
         );
-        kafkaTemplate.send(topic, transaction.getAccount().getId().toString(), event);
+        afterCommitExecutor.execute(() -> kafkaTemplate.send(topic, event.accountId().toString(), event));
     }
 }

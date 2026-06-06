@@ -38,7 +38,7 @@ public class TransactionService {
         this.auditService = auditService;
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = FrozenAccountException.class)
     public TransactionResult deposit(MoneyMovementCommand command) {
         BigDecimal amount = normalizeAmount(command.amount());
         Account account = lockedAccount(command.accountId());
@@ -54,7 +54,7 @@ public class TransactionService {
         return toResult(transaction);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = FrozenAccountException.class)
     public TransferResult transfer(TransferCommand command) {
         if (command.idempotencyKey() == null || command.idempotencyKey().isBlank()) {
             throw new IllegalArgumentException("Idempotency key is required");
@@ -116,7 +116,7 @@ public class TransactionService {
         return toTransferResult(transfer);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = FrozenAccountException.class)
     public TransactionResult withdraw(MoneyMovementCommand command) {
         BigDecimal amount = normalizeAmount(command.amount());
         Account account = lockedAccount(command.accountId());

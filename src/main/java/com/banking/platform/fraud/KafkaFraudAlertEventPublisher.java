@@ -1,5 +1,6 @@
 package com.banking.platform.fraud;
 
+import com.banking.platform.common.AfterCommitExecutor;
 import com.banking.platform.fraud.event.FraudAlertCreatedEvent;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -11,11 +12,14 @@ import org.springframework.stereotype.Component;
 class KafkaFraudAlertEventPublisher implements FraudAlertEventPublisher {
 
     private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final AfterCommitExecutor afterCommitExecutor;
     private final String topic;
 
     KafkaFraudAlertEventPublisher(KafkaTemplate<String, Object> kafkaTemplate,
+                                  AfterCommitExecutor afterCommitExecutor,
                                   @Value("${banking.kafka.topics.fraud-alerts-created}") String topic) {
         this.kafkaTemplate = kafkaTemplate;
+        this.afterCommitExecutor = afterCommitExecutor;
         this.topic = topic;
     }
 
@@ -30,6 +34,6 @@ class KafkaFraudAlertEventPublisher implements FraudAlertEventPublisher {
                 alert.getSeverity(),
                 alert.getCreatedAt()
         );
-        kafkaTemplate.send(topic, alert.getAccountId().toString(), event);
+        afterCommitExecutor.execute(() -> kafkaTemplate.send(topic, event.accountId().toString(), event));
     }
 }

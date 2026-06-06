@@ -14,6 +14,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -29,6 +30,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.verify;
 
 @SpringBootTest(properties = {
         "spring.kafka.bootstrap-servers=localhost:65535",
@@ -70,6 +73,9 @@ class TransactionServiceIntegrationTest {
 
     @Autowired
     TransferRepository transferRepository;
+
+    @MockBean
+    TransactionEventPublisher transactionEventPublisher;
 
     Account account;
     Account destinationAccount;
@@ -125,6 +131,7 @@ class TransactionServiceIntegrationTest {
         assertThat(transactions).hasSize(1);
         assertThat(transactions.getFirst().getStatus()).isEqualTo(TransactionStatus.FAILED);
         assertThat(ledgerEntryRepository.findAll()).isEmpty();
+        verify(transactionEventPublisher).transactionCreated(argThat(transaction -> transaction.getStatus() == TransactionStatus.FAILED));
     }
 
     @Test
