@@ -10,6 +10,7 @@ import com.banking.platform.auth.UserStatus;
 import com.banking.platform.customer.Customer;
 import com.banking.platform.customer.CustomerRepository;
 import com.banking.platform.customer.KycStatus;
+import com.banking.platform.fraud.FraudAlertEventPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,6 +78,9 @@ class TransactionServiceIntegrationTest {
 
     @MockBean
     TransactionEventPublisher transactionEventPublisher;
+
+    @MockBean
+    FraudAlertEventPublisher fraudAlertEventPublisher;
 
     Account account;
     Account destinationAccount;

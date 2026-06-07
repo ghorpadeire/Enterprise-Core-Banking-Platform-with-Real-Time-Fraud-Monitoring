@@ -91,6 +91,7 @@ class FraudRuleServiceIntegrationTest {
 
     Account source;
     Account destination;
+    Long customerId;
 
     @BeforeEach
     void setUp() {
@@ -104,6 +105,7 @@ class FraudRuleServiceIntegrationTest {
 
         User user = userRepository.save(new User("fraud-integration", "hash", Role.CUSTOMER, UserStatus.ACTIVE));
         Customer customer = customerRepository.save(new Customer(user, "Fraud Integration", "fraud@example.com", "+353300000", KycStatus.VERIFIED));
+        customerId = customer.getId();
         source = accountRepository.save(new Account(customer, "IE-FRAUD-001", AccountType.CURRENT, new BigDecimal("50000.00")));
         destination = accountRepository.save(new Account(customer, "IE-FRAUD-002", AccountType.CURRENT, new BigDecimal("50000.00")));
     }
@@ -147,7 +149,7 @@ class FraudRuleServiceIntegrationTest {
         return new TransactionCreatedEvent(
                 transaction.getId(),
                 transaction.getAccount().getId(),
-                transaction.getAccount().getCustomer().getId(),
+                customerId,
                 transaction.getType(),
                 transaction.getAmount(),
                 transaction.getStatus(),
