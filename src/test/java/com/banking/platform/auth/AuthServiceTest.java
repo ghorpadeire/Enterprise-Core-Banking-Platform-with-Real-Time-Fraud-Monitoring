@@ -42,4 +42,13 @@ class AuthServiceTest {
 
         verify(auditService).logAs("unknown", "AUTH_LOGIN_FAILED", "USER", "unknown", "JWT login failed");
     }
+
+    @Test
+    void invalidRefreshTokenIsRejectedAsInvalidToken() {
+        when(jwtService.parse("invalid")).thenThrow(new IllegalArgumentException("bad token"));
+
+        assertThatThrownBy(() -> authService.refresh("invalid"))
+                .isInstanceOf(InvalidTokenException.class)
+                .hasMessage("Refresh token is invalid or expired");
+    }
 }

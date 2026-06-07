@@ -3,6 +3,8 @@ package com.banking.platform.common;
 import com.banking.platform.transaction.InsufficientFundsException;
 import com.banking.platform.transaction.FrozenAccountException;
 import com.banking.platform.transaction.DailyTransferLimitExceededException;
+import com.banking.platform.transaction.IdempotencyConflictException;
+import com.banking.platform.auth.InvalidTokenException;
 import org.springframework.dao.DataIntegrityViolationException;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
@@ -39,6 +41,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DailyTransferLimitExceededException.class)
     ResponseEntity<ApiResponse<Void>> dailyTransferLimit(DailyTransferLimitExceededException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(exception.getMessage()));
+    }
+
+    @ExceptionHandler(IdempotencyConflictException.class)
+    ResponseEntity<ApiResponse<Void>> idempotencyConflict(IdempotencyConflictException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(exception.getMessage()));
+    }
+
+    @ExceptionHandler(InvalidTokenException.class)
+    ResponseEntity<ApiResponse<Void>> invalidToken(InvalidTokenException exception) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.error(exception.getMessage()));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

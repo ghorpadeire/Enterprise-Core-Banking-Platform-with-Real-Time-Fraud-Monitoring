@@ -68,7 +68,7 @@ public class TransactionService {
         }
         idempotencyLockService.lock(command.idempotencyKey());
         return transferRepository.findByIdempotencyKey(command.idempotencyKey())
-                .map(this::toTransferResult)
+                .map(transfer -> originalTransferResult(command, transfer))
                 .orElseGet(() -> createTransfer(command));
     }
 
@@ -218,6 +218,17 @@ public class TransactionService {
                 transfer.getStatus(),
                 transfer.getIdempotencyKey()
         );
+    }
+
+    private TransferResult originalTransferResult(TransferCommand command, Transfer transfer) {
+        BigDecimal requestedAmount = normalizeAmount(command.amount());
+        boolean sameRequest = transfer.getFromAccount().getId().equals(command.fromAccountId())
+                && transfer.getToAccount().getId().equals(command.toAccountId())
+                && transfer.getAmount().compareTo(requestedAmount) == 0;
+        if (!sameRequest) {
+            throw new IdempotencyConflictException(command.idempotencyKey());
+        }
+        return toTransferResult(transfer);
     }
 
     private TransactionResponse toResponse(BankingTransaction transaction) {

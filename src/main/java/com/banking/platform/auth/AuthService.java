@@ -39,13 +39,18 @@ public class AuthService {
     }
 
     public TokenResponse refresh(String refreshToken) {
-        Claims claims = jwtService.parse(refreshToken);
+        Claims claims;
+        try {
+            claims = jwtService.parse(refreshToken);
+        } catch (RuntimeException exception) {
+            throw new InvalidTokenException("Refresh token is invalid or expired", exception);
+        }
         if (!"refresh".equals(claims.get("type", String.class))) {
-            throw new IllegalArgumentException("Refresh token is required");
+            throw new InvalidTokenException("Refresh token is required");
         }
         User user = userRepository.findByUsername(claims.getSubject())
                 .filter(candidate -> candidate.getStatus() == UserStatus.ACTIVE)
-                .orElseThrow(() -> new IllegalArgumentException("Refresh token user is not active"));
+                .orElseThrow(() -> new InvalidTokenException("Refresh token user is not active"));
         Authentication authentication = new UsernamePasswordAuthenticationToken(
                 user.getUsername(),
                 null,

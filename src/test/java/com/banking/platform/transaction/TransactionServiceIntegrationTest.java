@@ -234,6 +234,20 @@ class TransactionServiceIntegrationTest {
     }
 
     @Test
+    void reusedIdempotencyKeyWithDifferentPayloadIsRejected() {
+        transactionService.deposit(new MoneyMovementCommand(account.getId(), new BigDecimal("250.00"), "seed-idem-conflict"));
+        transactionService.transfer(new TransferCommand(
+                account.getId(), destinationAccount.getId(), new BigDecimal("75.00"), "first", "idem-conflict"));
+
+        assertThatThrownBy(() -> transactionService.transfer(new TransferCommand(
+                account.getId(), destinationAccount.getId(), new BigDecimal("76.00"), "different", "idem-conflict")))
+                .isInstanceOf(IdempotencyConflictException.class);
+
+        assertThat(accountRepository.findById(account.getId()).orElseThrow().getAvailableBalance()).isEqualByComparingTo("175.00");
+        assertThat(transferRepository.count()).isEqualTo(1);
+    }
+
+    @Test
     void transferRejectsAmountThatWouldExceedDailyLimit() {
         transactionService.deposit(new MoneyMovementCommand(account.getId(), new BigDecimal("6000.00"), "daily-limit-seed"));
         transactionService.transfer(new TransferCommand(
