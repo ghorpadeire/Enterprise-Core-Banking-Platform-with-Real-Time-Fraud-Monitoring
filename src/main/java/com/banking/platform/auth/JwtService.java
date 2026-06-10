@@ -43,9 +43,14 @@ public class JwtService {
         return createToken(authentication.getName(), Map.of("role", role, "type", "access"), Instant.now().plus(accessTokenMinutes, ChronoUnit.MINUTES));
     }
 
-    public String createRefreshToken(Authentication authentication) {
-        return createToken(authentication.getName(), Map.of("type", "refresh"), Instant.now().plus(refreshTokenDays, ChronoUnit.DAYS));
+    public String createRefreshToken(Authentication authentication, String jti) {
+        return createToken(authentication.getName(), Map.of("type", "refresh", "jti", jti), Instant.now().plus(refreshTokenDays, ChronoUnit.DAYS));
     }
+
+    public long getRefreshTokenDays() {
+        return refreshTokenDays;
+    }
+
 
     public Claims parse(String token) {
         return Jwts.parser()

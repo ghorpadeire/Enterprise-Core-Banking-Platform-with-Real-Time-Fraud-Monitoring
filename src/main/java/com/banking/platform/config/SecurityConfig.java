@@ -31,7 +31,7 @@ public class SecurityConfig {
                         .accessDeniedHandler(securityErrorHandler))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/customers").hasAnyRole("ADMIN", "SUPPORT_AGENT")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/customers/*/kyc").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/accounts").hasAnyRole("ADMIN", "SUPPORT_AGENT")

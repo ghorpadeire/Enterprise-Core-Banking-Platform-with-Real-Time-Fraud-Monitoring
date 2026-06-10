@@ -29,4 +29,11 @@ public class AuthController {
     ApiResponse<TokenResponse> refresh(@Valid @RequestBody RefreshRequest request) {
         return ApiResponse.success(authService.refresh(request.refreshToken()));
     }
+
+    @PostMapping("/logout")
+    ApiResponse<Void> logout(@Valid @RequestBody RefreshRequest request) {
+        authService.logout(request.refreshToken());
+        return ApiResponse.success(null);
+    }
+
 }
